@@ -1,0 +1,58 @@
+name: Build HIND VIDEO AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-34 build-tools;34.0.0"
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+      - name: Accept SDK licenses & ensure SDK components
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+      - name: Verify Gradle Wrapper
+        run: |
+          ls -la gradle/wrapper/
+          test -f gradle/wrapper/gradle-wrapper.jar || echo "WARN: gradle-wrapper.jar missing"
+      - name: Build Debug APK
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/klencod-gradle.log"
+          if [ -x ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon --build-cache --parallel --stacktrace :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
+          else
+            gradle --no-daemon --build-cache --parallel --stacktrace :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
+          fi
+      - name: Print Gradle Log Tail
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/klencod-gradle.log"
+          if [ -f "$LOG" ]; then
+            echo "===== TAIL OF klencod-gradle.log ====="
+            tail -n 120 "$LOG" || true
+          fi
+      - name: Upload Debug APK & Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hind-video-ai-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            ${{ runner.temp }}/klencod-gradle.log

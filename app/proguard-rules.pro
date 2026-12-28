@@ -1,0 +1,2 @@
+-keep class com.hindgamestudio.videoai.** { *; }
+-keep class org.tensorflow.lite.** { *; }
